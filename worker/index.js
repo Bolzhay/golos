@@ -1,4 +1,4 @@
-const MAX_CHARS = 1000;
+const MAX_CHARS = 3000;
 
 const digest = async (s) =>
   new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)));

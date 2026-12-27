@@ -50,9 +50,9 @@ button, .link { font:600 17px/1.2 "Golos Text",sans-serif; cursor:pointer; }
 
   <form id="form">
     <label for="text">Что сказать?</label>
-    <textarea id="text" maxlength="1000" placeholder="Доброе утро! Не забудь позавтракать."></textarea>
+    <textarea id="text" maxlength="3000" placeholder="Доброе утро! Не забудь позавтракать."></textarea>
     <div class="row">
-      <span class="count" id="count">0 из 1000</span>
+      <span class="count" id="count">0 из 3000</span>
       <button class="main" id="say">Сказать вслух</button>
     </div>
   </form>
@@ -82,7 +82,7 @@ const ERRORS = {
   link: "Открой страницу по ссылке, которую я тебе прислал.",
   too_fast: "Слишком часто. Подожди минутку и попробуй снова.",
   busy: "Сейчас очередь на озвучку. Попробуй через минуту.",
-  too_long: "Слишком длинно: можно до 1000 знаков.",
+  too_long: "Слишком длинно: можно до 3000 знаков.",
   empty: "Сначала напиши, что сказать.",
   voice_service: "Голос сейчас не отвечает. Попробуй чуть позже.",
 };
@@ -95,7 +95,7 @@ function note(message = "", bad = false) {
   $("note").textContent = message;
   $("note").className = bad ? "bad" : "";
 }
-const updateCount = () => { $("count").textContent = `${text.value.length} из 1000`; };
+const updateCount = () => { $("count").textContent = `${text.value.length} из 3000`; };
 text.addEventListener("input", updateCount);
 
 $("form").addEventListener("submit", async (e) => {
@@ -103,7 +103,7 @@ $("form").addEventListener("submit", async (e) => {
   const words = text.value.trim();
   if (!words) { note(ERRORS.empty, true); text.focus(); return; }
   $("say").disabled = true;
-  note("Записываю…");
+  note(words.length > 600 ? "Записываю… Текст длинный, это займёт до полутора минут. Не закрывай страницу." : "Записываю…");
   try {
     const res = await fetch(window.VOICE_API, {
       method: "POST",
