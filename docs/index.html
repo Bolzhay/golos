@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#cfe5dc">
+<title>Скажу вслух</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M5 12v8M12 5v22M19 9v14M26 13v6' stroke='%23c8321f' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600&family=Unbounded:wght@600&display=swap" rel="stylesheet">
+<style>
+:root { --ground:#cfe5dc; --sheet:#f5faf7; --ink:#12332b; --soft:#48655c; --line:#8fb0a4; --voice:#c8321f; --voice-down:#a32516; }
+* { box-sizing:border-box; }
+[hidden] { display:none !important; }
+body { margin:0; min-height:100dvh; background:var(--ground); color:var(--ink); font:400 17px/1.5 "Golos Text",sans-serif; }
+main { max-width:640px; margin:0 auto; padding:48px 20px 40px; }
+h1 { font:600 39px/1.1 "Unbounded",sans-serif; margin:0 0 12px; text-wrap:balance; }
+.lead { margin:0 0 28px; color:var(--soft); max-width:42ch; }
+label { display:block; font-weight:600; margin-bottom:8px; }
+textarea { width:100%; font:inherit; color:inherit; background:var(--sheet); border:1px solid var(--line); }
+textarea { font-size:20px; min-height:210px; padding:20px; border-radius:16px; resize:vertical; display:block; }
+::placeholder { color:#5f7a71; opacity:1; }
+:focus-visible { outline:3px solid var(--ink); outline-offset:2px; }
+.row { display:flex; align-items:center; justify-content:space-between; gap:16px; margin-top:16px; }
+.count { color:var(--soft); font-variant-numeric:tabular-nums; }
+button, .link { font:600 17px/1.2 "Golos Text",sans-serif; cursor:pointer; }
+.main { background:var(--voice); color:#fff; border:0; border-radius:8px; padding:15px 26px; transition:background-color .15s; }
+.main:hover { background:var(--voice-down); }
+.main:disabled { background:#6c837b; cursor:default; }
+.link { background:none; border:0; color:var(--ink); padding:10px 0; text-decoration:underline; text-underline-offset:4px; }
+.link:hover { color:var(--voice-down); }
+#note { min-height:26px; margin:16px 0 0; }
+#note.bad { color:#8f1d10; font-weight:500; }
+#player { margin-top:20px; padding-top:24px; border-top:1px solid var(--line); }
+.track { display:flex; align-items:center; gap:16px; }
+#play { flex:none; width:56px; height:56px; border:0; border-radius:50%; background:var(--ink); color:#fff; display:grid; place-items:center; }
+#play:hover { background:#1f5145; }
+#wave { flex:1; min-width:0; height:72px; cursor:pointer; touch-action:none; }
+#time { font-variant-numeric:tabular-nums; color:var(--soft); min-width:44px; text-align:right; }
+.after { display:flex; gap:24px; margin-top:8px; }
+@media (max-width:480px) { main { padding-top:32px; } h1 { font-size:31px; } #say { flex:1; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Напиши, а я скажу</h1>
+  <p class="lead">Любые слова на русском, и ты услышишь их моим голосом.</p>
+
+  <form id="form">
+    <label for="text">Что сказать?</label>
+    <textarea id="text" maxlength="1000" placeholder="Доброе утро! Не забудь позавтракать."></textarea>
+    <div class="row">
+      <span class="count" id="count">0 из 1000</span>
+      <button class="main" id="say">Сказать вслух</button>
+    </div>
+  </form>
+
+  <p id="note" role="status"></p>
+
+  <section id="player" aria-label="Запись" hidden>
+    <div class="track">
+      <button id="play" type="button" aria-label="Слушать">
+        <svg width="22" height="22" viewBox="0 0 22 22" fill="currentColor" aria-hidden="true"><path id="icon" d="M6 3l13 8-13 8z"/></svg>
+      </button>
+      <canvas id="wave" role="slider" tabindex="0" aria-label="Место в записи" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></canvas>
+      <span id="time">0:00</span>
+    </div>
+    <div class="after">
+      <a class="link" id="save" download="golos.mp3">Скачать</a>
+      <button class="link" id="share" type="button" hidden>Поделиться</button>
+    </div>
+  </section>
+  <audio id="audio"></audio>
+</main>
+<script src="config.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const audio = $("audio"), wave = $("wave"), text = $("text");
+const ERRORS = {
+  link: "Открой страницу по ссылке, которую я тебе прислал.",
+  too_fast: "Слишком часто. Подожди минутку и попробуй снова.",
+  busy: "Сейчас очередь на озвучку. Попробуй через минуту.",
+  too_long: "Слишком длинно: можно до 1000 знаков.",
+  empty: "Сначала напиши, что сказать.",
+  voice_service: "Голос сейчас не отвечает. Попробуй чуть позже.",
+};
+let peaks = [], file = null, url = null;
+// Ключ приходит в самой ссылке после # и запоминается на устройстве.
+if (location.hash.length > 1) localStorage.setItem("key", location.hash.slice(1));
+const key = localStorage.getItem("key") || "";
+
+function note(message = "", bad = false) {
+  $("note").textContent = message;
+  $("note").className = bad ? "bad" : "";
+}
+const updateCount = () => { $("count").textContent = `${text.value.length} из 1000`; };
+text.addEventListener("input", updateCount);
+
+$("form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const words = text.value.trim();
+  if (!words) { note(ERRORS.empty, true); text.focus(); return; }
+  $("say").disabled = true;
+  note("Записываю…");
+  try {
+    const res = await fetch(window.VOICE_API, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Authorization": "Bearer " + key },
+      body: JSON.stringify({ text: words }),
+    });
+    if (!res.ok) {
+      const { error } = await res.json().catch(() => ({}));
+      note(ERRORS[error] || ERRORS.voice_service, true);
+      return;
+    }
+    await load(await res.blob());
+    note();
+    // Телефон может запретить автозапуск, тогда остаётся кнопка.
+    audio.play().catch(() => note("Готово, нажми на кнопку, чтобы послушать."));
+  } catch {
+    note("Не получилось связаться с сайтом. Проверь интернет.", true);
+  } finally {
+    $("say").disabled = false;
+  }
+});
+
+async function load(blob) {
+  const data = await blob.arrayBuffer();
+  file = new File([data], "golos.mp3", { type: "audio/mpeg" });
+  if (url) URL.revokeObjectURL(url);
+  url = URL.createObjectURL(file);
+  audio.src = url;
+  $("save").href = url;
+  $("share").hidden = !navigator.canShare?.({ files: [file] });
+  try {
+    const decoded = await new OfflineAudioContext(1, 1, 44100).decodeAudioData(data);
+    const samples = decoded.getChannelData(0), n = 64, size = Math.floor(samples.length / n);
+    peaks = Array.from({ length: n }, (_, i) => {
+      let max = 0;
+      for (let j = i * size; j < (i + 1) * size; j++) max = Math.max(max, Math.abs(samples[j]));
+      return max;
+    });
+    const top = Math.max(...peaks) || 1;
+    peaks = peaks.map((p) => p / top);
+  } catch { peaks = Array(64).fill(0.3); }
+  $("player").hidden = false;
+  draw();
+}
+
+function draw() {
+  const w = wave.clientWidth, h = wave.clientHeight, dpr = devicePixelRatio || 1;
+  if (!w) return;
+  wave.width = w * dpr; wave.height = h * dpr;
+  const c = wave.getContext("2d");
+  c.scale(dpr, dpr);
+  const done = audio.duration ? audio.currentTime / audio.duration : 0;
+  const step = w / peaks.length, bar = Math.max(2, step * 0.55);
+  peaks.forEach((p, i) => {
+    const height = Math.max(3, p * h);
+    c.fillStyle = (i + 0.5) / peaks.length <= done ? "#c8321f" : "#7da094";
+    c.beginPath();
+    c.roundRect(i * step, (h - height) / 2, bar, height, bar / 2);
+    c.fill();
+  });
+  const s = Math.floor(audio.paused && !audio.currentTime ? audio.duration || 0 : audio.currentTime);
+  $("time").textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+  wave.setAttribute("aria-valuenow", Math.round(done * 100));
+}
+function tick() { draw(); if (!audio.paused) requestAnimationFrame(tick); }
+function state() {
+  $("icon").setAttribute("d", audio.paused ? "M6 3l13 8-13 8z" : "M5 3h4v16H5zM13 3h4v16h-4z");
+  $("play").setAttribute("aria-label", audio.paused ? "Слушать" : "Пауза");
+  tick();
+}
+["play", "pause", "ended"].forEach((n) => audio.addEventListener(n, state));
+["loadedmetadata", "seeked"].forEach((n) => audio.addEventListener(n, draw));
+addEventListener("resize", draw);
+$("play").addEventListener("click", () => (audio.paused ? audio.play() : audio.pause()));
+
+const seek = (e) => {
+  const r = wave.getBoundingClientRect();
+  if (audio.duration) audio.currentTime = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * audio.duration;
+};
+wave.addEventListener("pointerdown", (e) => { wave.setPointerCapture(e.pointerId); seek(e); });
+wave.addEventListener("pointermove", (e) => { if (e.buttons) seek(e); });
+wave.addEventListener("keydown", (e) => {
+  const d = { ArrowLeft: -2, ArrowRight: 2 }[e.key];
+  if (d && audio.duration) { e.preventDefault(); audio.currentTime = Math.min(audio.duration, Math.max(0, audio.currentTime + d)); }
+});
+$("share").addEventListener("click", () => navigator.share({ files: [file] }).catch(() => {}));
+
+updateCount();
+if (!key) { $("say").disabled = true; note(ERRORS.link, true); }
+</script>
+</body>
+</html>

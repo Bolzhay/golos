@@ -1,0 +1,20 @@
+name = "golos"
+main = "index.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+# Адрес страницы без пути, без / в конце, маленькими буквами
+ALLOWED_ORIGIN = "https://bolzhay.github.io"
+FISH_URL = "https://api.fish.audio/v1/tts"
+# Бесплатная модель. Не менять на s3-pro: та платная.
+FISH_MODEL = "s3-pro-free"
+
+# Секреты (FISH_API_KEY, VOICE_ID, LINK_KEY) сюда не писать.
+
+[[ratelimits]]
+name = "LIMITER"
+namespace_id = "1001"
+simple = { limit = 10, period = 60 }
+
+[observability]
+enabled = true

@@ -1,0 +1,12 @@
+.dev.vars
+.wrangler/
+node_modules/
+.claude/
+# Записи голоса не должны попасть в открытый репозиторий
+*.wav
+*.mp3
+*.m4a
+*.ogg
+*.opus
+# Личная ссылка с кодом
+lichnaya-ssylka.txt
